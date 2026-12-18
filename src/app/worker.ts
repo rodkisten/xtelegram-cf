@@ -116,6 +116,11 @@ const worker = {
         }),
     );
 
+
+    // The minute-level cron is exclusive to relay recovery.
+    // Existing scheduled workloads retain their cadence.
+    if (_controller.cron === "* * * * *") return;
+
     ctx.waitUntil(processNotificationDeletions(env).catch(error => console.warn('[notifications] deletion failed', error)));
     if (new Date().getUTCMinutes() < 10) ctx.waitUntil((async () => {
       try { await recoverExpiredVideoLeases(env); await processResolvedVideoRetry(env); }
