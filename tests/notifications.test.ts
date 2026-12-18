@@ -198,7 +198,7 @@ describe("GitHub workflow webhook", () => {
       RELAY_DB: db as unknown as D1Database,
     } as Env;
     const started = await handleGithubWebhook(
-      signedRequest(webhookPayload("requested", ""), "secret"), env
+      signedRequest(webhookPayload("in_progress", ""), "secret"), env
     );
     assert.equal(started.status, 200);
     const completed = await handleGithubWebhook(
@@ -228,7 +228,7 @@ describe("GitHub workflow webhook", () => {
       NOTIFY_TOKEN: "token12345678",
       RELAY_DB: db as unknown as D1Database,
     } as Env;
-    const request = () => signedRequest(webhookPayload("requested", ""), "secret");
+    const request = () => signedRequest(webhookPayload("in_progress", ""), "secret");
     const failed = await handleGithubWebhook(request(), env);
     assert.equal(failed.status, 503);
     assert.equal((await failed.json() as { retryable: boolean }).retryable, true);
@@ -261,10 +261,10 @@ describe("GitHub workflow webhook", () => {
     );
     assert.equal(late.status, 200);
     assert.equal((await late.json() as { notify: string }).notify, "terminal");
-    assert.equal(requests.length, 1);
+    assert.equal(requests.length, 0);
   });
 
-  it("serializes overlapping requested and in_progress events by run attempt", async () => {
+  it("serializes overlapping in_progress events by run attempt", async () => {
     const db = fakeDb();
     let starts = 0;
     let release!: () => void;
@@ -284,7 +284,7 @@ describe("GitHub workflow webhook", () => {
       NOTIFY_TOKEN: "token12345678",
       RELAY_DB: db as unknown as D1Database,
     } as Env;
-    const first = handleGithubWebhook(signedRequest(webhookPayload("requested", ""), "secret"), env);
+    const first = handleGithubWebhook(signedRequest(webhookPayload("in_progress", ""), "secret"), env);
     // Let the first request acquire its D1 lease and reach Notify.
     try {
       await Promise.race([ready, first.then(() => { throw new Error("First webhook finished before Notify"); })]);
