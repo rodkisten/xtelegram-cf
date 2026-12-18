@@ -1,3 +1,4 @@
+import type { RelayQueueMessage } from "./services/relay-queue/contract";
 export interface Env {
   NOTIFY_DEVICE_ID?: string;
   NOTIFY_TOKEN?: string;
@@ -36,6 +37,7 @@ export interface Env {
   /** Optional R2 bucket with a durable copy of the video, for deferred iPhone sharing. */
   X_REPOST_MEDIA?: R2Bucket;
   RELAY_DB: D1Database;
+  RELAY_DELIVERY_QUEUE?: Queue<RelayQueueMessage>;
   TELEGRAM_BOT_TOKEN: string;
   /** Default destination for text notifications. Numeric chat IDs may contain a :topic suffix. */
   NOTIFICATION_CHAT_ID?: string;

@@ -1,3 +1,4 @@
+import { handleRelayQueueSubmit, handleRelayQueueStatus } from "../routes/relay-queue";
 import { handleRodx } from "../routes/rodx";
 import { handleXRepost } from "../routes/x-repost";
 import { handleXPublisher } from "../routes/x-publisher";
@@ -101,6 +102,20 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
   if (authorizationError) {
     relayDebug(env, traceId, "router.authorization-rejected", { status: authorizationError.status });
     return authorizationError;
+  }
+
+  if (
+    method === "POST" &&
+    url.pathname === "/relay/queue"
+  ) {
+    return handleRelayQueueSubmit(request, env);
+  }
+
+  if (
+    method === "POST" &&
+    url.pathname === "/relay/queue/status"
+  ) {
+    return handleRelayQueueStatus(request, env);
   }
 
   if (method === "POST" && url.pathname === "/media/check") {
