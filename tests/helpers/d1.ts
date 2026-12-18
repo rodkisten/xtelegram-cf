@@ -19,7 +19,14 @@ export function createTestDb() {
       // D1's ?1 syntax is SQLite named binding syntax in node:sqlite.
       const numbered = /\?[1-9]/.test(normalizedSql);
       const params = numbered ? [Object.fromEntries(values.map((v, i) => [`?${i + 1}`, v]))] : values;
-      if (/^\s*SELECT/i.test(sql)) return { results: stmt.all(...params as any[]), success: true, meta: {} };
+      if (stmt.columns().length > 0) {
+      const results = stmt.all(...params as any[]);
+      return {
+        results,
+        success: true,
+        meta: {},
+      };
+    }
       const result = stmt.run(...params as any[]);
       writes += Number(result.changes);
       return { results: [], success: true, meta: { changes: Number(result.changes) } };

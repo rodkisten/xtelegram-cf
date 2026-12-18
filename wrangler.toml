@@ -27,7 +27,7 @@ binding = "X_REPOST_MEDIA"
 bucket_name = "x-repost-media"
 
 [triggers]
-crons = ["*/10 * * * *"]
+crons = ["*/10 * * * *", "* * * * *"]
 
 [vars]
 # The new X publisher is opt-in; neither paid fallback nor automatic publishing is enabled.
@@ -113,3 +113,17 @@ NOTIFICATION_CHAT_ID = "-5529466620"
 type = "Text"
 globs = ["**/*.yaml"]
 fallthrough = true
+
+
+# Durable Telegram relay delivery.
+[[queues.producers]]
+binding = "RELAY_DELIVERY_QUEUE"
+queue = "relay-delivery"
+
+[[queues.consumers]]
+queue = "relay-delivery"
+max_batch_size = 5
+max_batch_timeout = 2
+max_concurrency = 1
+max_retries = 5
+dead_letter_queue = "relay-delivery-dlq"

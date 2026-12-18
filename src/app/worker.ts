@@ -1,3 +1,5 @@
+import { consumeRelayQueue } from "../services/relay-queue/consumer";
+import { dispatchRelayOutbox } from "../services/relay-queue/dispatcher";
 import { processNotificationDeletions } from "../services/notification-retention";
 import { processResolvedVideoRetry, recoverExpiredVideoLeases } from "../services/resolved-video-retry";
 import { routeRequest } from "./router";
@@ -22,6 +24,13 @@ import type { Env } from "../types";
 import { withMediaVariants } from "../lib/media-variants-response";
 
 const worker = {
+  async queue(
+    batch: MessageBatch<unknown>,
+    env: Env,
+  ): Promise<void> {
+    await consumeRelayQueue(batch, env);
+  },
+
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const traceId = relayTraceId(request);
     const tracedRequest = withRelayTrace(request, traceId);
@@ -40,6 +49,24 @@ const worker = {
     });
     try {
       const routedResponse = await routeRequest(tracedRequest, env);
+
+      if (
+        tracedRequest.method === "POST" &&
+        path === "/relay/queue" &&
+        routedResponse.status === 202
+      ) {
+        relayDebug(env, traceId, "relay.queue.accepted", {});
+
+        ctx.waitUntil(
+          dispatchRelayOutbox(env).catch((error) => {
+            console.warn(
+              "[relay-queue] immediate dispatch failed",
+              error instanceof Error ? error.name : "error",
+            );
+          }),
+        );
+      }
+
       const response = isMediaResponsePath(new URL(tracedRequest.url).pathname)
         ? await withMediaVariants(routedResponse)
         : routedResponse;
@@ -74,6 +101,26 @@ const worker = {
     }
   },
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    ctx.waitUntil(
+      dispatchRelayOutbox(env)
+        .then((result) => {
+          if (result.published || result.recovered) {
+            console.info("[relay-queue]", result);
+          }
+        })
+        .catch((error) => {
+          console.warn(
+            "[relay-queue] dispatch failed",
+            error instanceof Error ? error.name : "error",
+          );
+        }),
+    );
+
+
+    // The minute-level cron is exclusive to relay recovery.
+    // Existing scheduled workloads retain their cadence.
+    if (_controller.cron === "* * * * *") return;
+
     ctx.waitUntil(processNotificationDeletions(env).catch(error => console.warn('[notifications] deletion failed', error)));
     if (new Date().getUTCMinutes() < 10) ctx.waitUntil((async () => {
       try { await recoverExpiredVideoLeases(env); await processResolvedVideoRetry(env); }
