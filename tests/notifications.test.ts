@@ -142,6 +142,7 @@ describe("GitHub workflow webhook", () => {
     const db = fakeDb();
     let sends = 0;
     globalThis.fetch = async (_input, init) => {
+      if (String(_input).includes("/contents/notify.yml")) return new Response(null, { status: 404 });
       sends++;
       const data = JSON.parse(String(init?.body));
       assert.match(data.text, /❌/);
@@ -163,7 +164,10 @@ describe("GitHub workflow webhook", () => {
   it("never sends successful, requested, or in-progress workflows to Telegram", async () => {
     const db = fakeDb();
     let sends = 0;
-    globalThis.fetch = async () => { sends++; throw new Error("unexpected send"); };
+    globalThis.fetch = async (input) => {
+      if (String(input).includes("/contents/notify.yml")) return new Response(null, { status: 404 });
+      sends++; throw new Error("unexpected send");
+    };
     const env = { GITHUB_WEBHOOK_SECRET: "secret", RELAY_DB: db as unknown as D1Database } as Env;
     for (const [index, action] of ["requested", "in_progress", "completed"].entries()) {
       const request = signedRequest(webhookPayload(action, action === "completed" ? "success" : ""),
@@ -179,6 +183,7 @@ describe("GitHub workflow webhook", () => {
     const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
     globalThis.fetch = async (input, init) => {
       const url = String(input);
+      if (url.includes("/contents/notify.yml")) return new Response(null, { status: 404 });
       const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       requests.push({ url, body });
       if (url.includes("/live-activity/")) {
@@ -211,6 +216,7 @@ describe("GitHub workflow webhook", () => {
     const db = fakeDb();
     let attempts = 0;
     globalThis.fetch = async (input) => {
+      if (String(input).includes("/contents/notify.yml")) return new Response(null, { status: 404 });
       if (String(input).includes("api.telegram.org")) throw new Error("Telegram must not receive success alerts");
       attempts++;
       if (attempts === 1) return Response.json({ success: false });
@@ -235,6 +241,7 @@ describe("GitHub workflow webhook", () => {
     const db = fakeDb();
     const requests: string[] = [];
     globalThis.fetch = async (input) => {
+      if (String(input).includes("/contents/notify.yml")) return new Response(null, { status: 404 });
       requests.push(String(input));
       return Response.json({ success: true, activityId: "LA12345678" });
     };
@@ -262,8 +269,12 @@ describe("GitHub workflow webhook", () => {
     let starts = 0;
     let release!: () => void;
     const gate = new Promise<void>(resolve => { release = resolve; });
-    globalThis.fetch = async () => {
+    let entered!: () => void;
+    const ready = new Promise<void>(resolve => { entered = resolve; });
+    globalThis.fetch = async (input) => {
+      if (String(input).includes("/contents/notify.yml")) return new Response(null, { status: 404 });
       starts++;
+      entered();
       await gate;
       return Response.json({ success: true, activityId: "LA12345678" });
     };
@@ -275,14 +286,17 @@ describe("GitHub workflow webhook", () => {
     } as Env;
     const first = handleGithubWebhook(signedRequest(webhookPayload("requested", ""), "secret"), env);
     // Let the first request acquire its D1 lease and reach Notify.
-    await new Promise(resolve => setImmediate(resolve));
-    const second = await handleGithubWebhook(
+    await ready;
+    try {
+      const second = await handleGithubWebhook(
       signedRequest(webhookPayload("in_progress", ""), "secret",
         "abcdef12-3456-4789-8765-abcdef123458"), env
     );
-    assert.equal(second.status, 503);
-    assert.equal(starts, 1);
-    release();
+      assert.equal(second.status, 503);
+      assert.equal(starts, 1);
+    } finally {
+      release();
+    }
     assert.equal((await first).status, 200);
   });
 

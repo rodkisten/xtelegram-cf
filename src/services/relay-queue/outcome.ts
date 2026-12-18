@@ -70,11 +70,11 @@ export function classifyRelayDelivery(
 
   const error = `Relay delivery HTTP ${status}`;
 
-  if (status === 429) {
+  if (status === 429 && !covered && body.partial !== true) {
     const seconds = Number(retryAfter);
     const delay = Number.isFinite(seconds)
       ? seconds
-      : 0;
+      : Math.max(0, (Date.parse(retryAfter ?? "") - Date.now()) / 1000 || 0);
 
     return {
       status: "retry",
