@@ -286,8 +286,8 @@ describe("GitHub workflow webhook", () => {
     } as Env;
     const first = handleGithubWebhook(signedRequest(webhookPayload("requested", ""), "secret"), env);
     // Let the first request acquire its D1 lease and reach Notify.
-    await ready;
     try {
+      await Promise.race([ready, first.then(() => { throw new Error("First webhook finished before Notify"); })]);
       const second = await handleGithubWebhook(
       signedRequest(webhookPayload("in_progress", ""), "secret",
         "abcdef12-3456-4789-8765-abcdef123458"), env
