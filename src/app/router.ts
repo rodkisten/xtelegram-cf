@@ -1,3 +1,4 @@
+import { handleRelayAdmin } from "../routes/relay-admin";
 import { handleRelayQueueSubmit, handleRelayQueueStatus } from "../routes/relay-queue";
 import { handleRodx } from "../routes/rodx";
 import { handleXRepost } from "../routes/x-repost";
@@ -102,6 +103,10 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
   if (authorizationError) {
     relayDebug(env, traceId, "router.authorization-rejected", { status: authorizationError.status });
     return authorizationError;
+  }
+
+  if (method === "GET" && url.pathname.startsWith("/relay/admin/")) {
+    return handleRelayAdmin(request, env);
   }
 
   if (
