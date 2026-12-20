@@ -22,6 +22,7 @@ export async function handleRelayAdmin(request: Request, env: Env): Promise<Resp
         db.prepare("SELECT COUNT(*) AS deliveries, COUNT(DISTINCT media_key) AS media, COUNT(DISTINCT channel_id) AS channels, COALESCE(SUM(send_count), 0) AS sends FROM media_deliveries"),
         db.prepare("SELECT COUNT(*) AS active FROM delivery_claims WHERE expires_at > ?").bind(new Date().toISOString()),
       ]);
+      if (!jobs || !deliveries || !claims) throw new Error("Incomplete batch");
       return json({ ok: true, jobs: jobs.results, deliveries: deliveries.results[0], claims: claims.results[0] });
     }
     if (url.pathname === "/relay/admin/channel-stats") {
@@ -29,6 +30,7 @@ export async function handleRelayAdmin(request: Request, env: Env): Promise<Resp
         db.prepare("SELECT destination, status, COUNT(*) AS count FROM relay_delivery_jobs GROUP BY destination, status"),
         db.prepare("SELECT channel_id AS destination, COUNT(*) AS media, SUM(send_count) AS sends, MAX(last_sent_at) AS lastSentAt FROM media_deliveries GROUP BY channel_id"),
       ]);
+      if (!jobs || !deliveries) throw new Error("Incomplete batch");
       return json({ ok: true, jobs: jobs.results, deliveries: deliveries.results });
     }
     if (url.pathname === "/relay/admin/queue") {
