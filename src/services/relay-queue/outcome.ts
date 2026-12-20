@@ -68,7 +68,17 @@ export function classifyRelayDelivery(
     };
   }
 
-  const error = `Relay delivery HTTP ${status}`;
+  const reasons = failures
+    .map((entry) => entry.reason)
+    .filter((reason): reason is string =>
+      typeof reason === "string" && /^[a-z][a-z0-9_]{0,63}$/.test(reason)
+    );
+  const codes = [body.code, body.stage, ...reasons].filter(
+    (code): code is string =>
+      typeof code === "string" && /^[a-z][a-z0-9_-]{0,63}$/.test(code),
+  );
+  const suffix = [...new Set(codes)].slice(0, 4).join(", ");
+  const error = `Relay delivery HTTP ${status}${suffix ? " · " + suffix : ""}`;
 
   if (status === 429 && !covered && body.partial !== true) {
     const seconds = Number(retryAfter);
