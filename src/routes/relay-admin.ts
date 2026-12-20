@@ -24,6 +24,13 @@ export async function handleRelayAdmin(request: Request, env: Env): Promise<Resp
       ]);
       return json({ ok: true, jobs: jobs.results, deliveries: deliveries.results[0], claims: claims.results[0] });
     }
+    if (url.pathname === "/relay/admin/channel-stats") {
+      const [jobs, deliveries] = await db.batch([
+        db.prepare("SELECT destination, status, COUNT(*) AS count FROM relay_delivery_jobs GROUP BY destination, status"),
+        db.prepare("SELECT channel_id AS destination, COUNT(*) AS media, SUM(send_count) AS sends, MAX(last_sent_at) AS lastSentAt FROM media_deliveries GROUP BY channel_id"),
+      ]);
+      return json({ ok: true, jobs: jobs.results, deliveries: deliveries.results });
+    }
     if (url.pathname === "/relay/admin/queue") {
       const rows = await db.prepare(
         "SELECT id, source_url AS url, destination, action, status, attempts, next_at AS nextAt, created_at AS createdAt, updated_at AS updatedAt, sent_at AS sentAt, CASE WHEN last_error IS NULL THEN 0 ELSE 1 END AS hasError FROM relay_delivery_jobs WHERE (?1 IS NULL OR status = ?1) AND (?2 IS NULL OR destination = ?2) ORDER BY created_at DESC, id DESC LIMIT ?3 OFFSET ?4",
