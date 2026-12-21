@@ -16,6 +16,7 @@ import {
 import {
   enqueueRelayJobs,
   getRelayJob,
+  retryRejectedResolverJob,
 } from "../services/relay-queue/repository";
 
 function publicJob(job: RelayQueueJob) {
@@ -216,5 +217,40 @@ export async function handleRelayQueueStatus(
       error: "Queue status unavailable",
       retryable: true,
     }, 503);
+  }
+}
+
+export async function handleRelayQueueRetry(
+  request: Request,
+  env: Env,
+): Promise<Response> {
+  const body = await readBody(request);
+  if (
+    !body ||
+    typeof body.id !== "string" ||
+    !/^[0-9a-f-]{36}$/i.test(body.id) ||
+    typeof body.expectedError !== "string" ||
+    body.expectedError.length > 2000 ||
+    typeof body.url !== "string"
+  ) {
+    return json({ ok: false, error: "Invalid retry request" }, 422);
+  }
+  if (!env.RELAY_DB) {
+    return json({ ok: false, error: "Relay database unavailable" }, 503);
+  }
+  try {
+    normalizeQueueTweet(body.url);
+  } catch {
+    return json({ ok: false, error: "Invalid tweet URL" }, 422);
+  }
+  try {
+    const job = await retryRejectedResolverJob(
+      env.RELAY_DB, body.id, body.expectedError, body.url,
+    );
+    return job
+      ? json({ ok: true, job: publicJob(job) }, 202)
+      : json({ ok: false, error: "Job is not eligible for recovery" }, 409);
+  } catch {
+    return json({ ok: false, error: "Queue recovery unavailable" }, 503);
   }
 }
