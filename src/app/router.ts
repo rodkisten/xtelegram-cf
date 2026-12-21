@@ -1,3 +1,4 @@
+import { handleRelayQueueRetry } from "../routes/relay-queue";
 import { handleRelayAdmin } from "../routes/relay-admin";
 import { handleRelayQueueSubmit, handleRelayQueueStatus } from "../routes/relay-queue";
 import { handleRodx } from "../routes/rodx";
@@ -121,6 +122,10 @@ export async function routeRequest(request: Request, env: Env): Promise<Response
     url.pathname === "/relay/queue/status"
   ) {
     return handleRelayQueueStatus(request, env);
+  }
+
+  if (method === "POST" && url.pathname === "/relay/queue/retry") {
+    return handleRelayQueueRetry(request, env);
   }
 
   if (method === "POST" && url.pathname === "/media/check") {
