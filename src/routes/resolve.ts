@@ -184,14 +184,19 @@ export async function handleResolve(
           }))
         : [],
     });
+    const attempts = error instanceof SocialResolverError ? error.attempts : [];
+    const temporary = attempts.length > 0 && attempts.every(
+      (attempt) => !attempt.ok && /^HTTP (?:429|500|502|503|504):/.test(attempt.error || ""),
+    );
     return json(
       {
         ok: false,
+        code: temporary ? "resolver_temporarily_unavailable" : "resolver_failed",
         error: getErrorMessage(error),
         stage: "social-resolver",
         attempts: error instanceof SocialResolverError ? error.attempts : undefined,
       },
-      422,
+      temporary ? 503 : 422,
     );
   }
 
