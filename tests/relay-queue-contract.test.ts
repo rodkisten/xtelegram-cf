@@ -13,7 +13,7 @@ test("normalizes native tweet URLs", () => {
     normalizeQueueTweet("https://x.com/rod/status/123?s=20"),
     {
       id: "123",
-      url: "https://x.com/i/status/123",
+      url: "https://x.com/rod/status/123",
     },
   );
 });
@@ -100,5 +100,24 @@ test("queue messages contain a versioned job reference", () => {
   assert.equal(
     isRelayQueueMessage({ version: 2, jobId: "invalid" }),
     false,
+  );
+});
+
+test("normalizes internal URLs without inventing an author", () => {
+  for (const path of ["/i/status/123", "/i/web/status/123"]) {
+    assert.deepEqual(normalizeQueueTweet("https://x.com" + path), {
+      id: "123",
+      url: "https://x.com/i/status/123",
+    });
+  }
+});
+
+test("author permalinks and internal URLs share a delivery identity", () => {
+  const direct = normalizeQueueTweet("https://twitter.com/rod/status/123");
+  const internal = normalizeQueueTweet("https://x.com/i/web/status/123");
+  assert.equal(direct.url, "https://x.com/rod/status/123");
+  assert.equal(
+    queueIdentity(direct.id, "-100123:73"),
+    queueIdentity(internal.id, "-100123:73"),
   );
 });
