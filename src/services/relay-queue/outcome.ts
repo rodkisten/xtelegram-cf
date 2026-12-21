@@ -80,7 +80,16 @@ export function classifyRelayDelivery(
   const suffix = [...new Set(codes)].slice(0, 4).join(", ");
   const error = `Relay delivery HTTP ${status}${suffix ? " · " + suffix : ""}`;
 
-  if (status === 429 && !covered && body.partial !== true) {
+  const resolverUnavailable =
+    status === 503 &&
+    body.stage === "social-resolver" &&
+    body.code === "resolver_temporarily_unavailable";
+
+  if (
+    (status === 429 || resolverUnavailable) &&
+    !covered &&
+    body.partial !== true
+  ) {
     const seconds = Number(retryAfter);
     const delay = Number.isFinite(seconds)
       ? seconds
