@@ -79,7 +79,9 @@ export function normalizeQueueTweet(value: unknown) {
 
   return {
     id,
-    url: `https://x.com/i/status/${id}`,
+    url: match && !internal
+      ? `https://x.com/${match[1]}/status/${id}`
+      : `https://x.com/i/status/${id}`,
   };
 }
 
