@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   classifyRelayDelivery,
+  resolverDiagnostics,
 } from "../src/services/relay-queue/outcome.ts";
 
 const destination = "-100123:42";
@@ -194,4 +195,22 @@ test("does not retry resolver outages with partial or covered delivery", () => {
       "uncertain",
     );
   }
+});
+
+test("resolver diagnostics omit raw provider errors and preserve retry identity", () => {
+  const payload = {
+    stage: "social-resolver",
+    code: "resolver_failed",
+    attempts: [
+      { provider: "fxtwitter", ok: false, durationMs: 42, error: "HTTP 404: secret" },
+      { provider: "bad url https://secret", ok: false, error: "timeout secret" },
+    ],
+  };
+  const result = classifyRelayDelivery(422, payload, destination, 1);
+  assert.equal(result.status, "failed");
+  assert.equal(result.error, "Relay delivery HTTP 422 · resolver_failed, social-resolver");
+  assert.deepEqual(result.result, resolverDiagnostics(payload));
+  assert.equal(JSON.stringify(result).includes("secret"), false);
+  assert.equal(result.result.resolverAttempts[0].httpStatus, 404);
+  assert.equal(result.result.resolverAttempts[1].provider, "unknown");
 });

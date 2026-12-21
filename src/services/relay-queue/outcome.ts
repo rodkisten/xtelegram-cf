@@ -18,6 +18,31 @@ function contains(
     value.some((item) => String(item) === destination);
 }
 
+export function resolverDiagnostics(payload: unknown) {
+  const body = record(payload);
+  if (body.stage !== "social-resolver" || !Array.isArray(body.attempts)) {
+    return undefined;
+  }
+  return {
+    resolverAttempts: body.attempts.slice(0, 12).map(record).map((attempt) => {
+      const error = typeof attempt.error === "string" ? attempt.error : "";
+      const http = /^HTTP ([1-5][0-9]{2}):/.exec(error);
+      return {
+        provider: typeof attempt.provider === "string" &&
+          /^[a-zA-Z0-9_-]{1,40}$/.test(attempt.provider)
+          ? attempt.provider : "unknown",
+        ok: attempt.ok === true,
+        durationMs: typeof attempt.durationMs === "number" &&
+          Number.isFinite(attempt.durationMs)
+          ? Math.max(0, Math.min(3600000, Math.round(attempt.durationMs))) : null,
+        httpStatus: http ? Number(http[1]) : null,
+        reason: http ? "http" : /timeout|timed out|abort/i.test(error)
+          ? "timeout" : "unclassified",
+      };
+    }),
+  };
+}
+
 export function classifyRelayDelivery(
   status: number,
   payload: unknown,
@@ -98,6 +123,7 @@ export function classifyRelayDelivery(
     return {
       status: "retry",
       error,
+      result: resolverDiagnostics(body),
       delaySeconds: Math.max(
         60,
         delay,
@@ -114,6 +140,7 @@ export function classifyRelayDelivery(
     return {
       status: "failed",
       error,
+      result: resolverDiagnostics(body),
     };
   }
 

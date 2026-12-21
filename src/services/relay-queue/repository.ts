@@ -28,10 +28,12 @@ export type RelayQueueOutcome =
       status: "retry";
       error: string;
       delaySeconds: number;
+      result?: unknown;
     }
   | {
       status: "uncertain" | "failed";
       error: string;
+      result?: unknown;
     };
 
 export async function enqueueRelayJobs(
@@ -181,9 +183,7 @@ export async function finishRelayJob(
       : outcome.error.slice(0, 2000);
 
   const result =
-    outcome.status === "sent"
-      ? JSON.stringify(outcome.result ?? null)
-      : null;
+    outcome.result === undefined ? null : JSON.stringify(outcome.result);
 
   const delay =
     outcome.status === "retry" &&

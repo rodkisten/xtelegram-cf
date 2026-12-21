@@ -20,6 +20,15 @@ import {
 } from "../services/relay-queue/repository";
 
 function publicJob(job: RelayQueueJob) {
+  let diagnostics: unknown;
+  if (job.status !== "sent" && job.result_json) {
+    try {
+      const result = JSON.parse(job.result_json);
+      if (Array.isArray(result?.resolverAttempts)) {
+        diagnostics = result.resolverAttempts;
+      }
+    } catch {}
+  }
   return {
     id: job.id,
     url: job.source_url,
@@ -32,6 +41,7 @@ function publicJob(job: RelayQueueJob) {
     updatedAt: job.updated_at,
     sentAt: job.sent_at,
     error: job.last_error,
+    resolverAttempts: diagnostics,
   };
 }
 
