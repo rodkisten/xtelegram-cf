@@ -157,3 +157,41 @@ test("rejects unstructured diagnostic values", () => {
     assert.equal(result.error, "Relay delivery HTTP 422");
   }
 });
+
+test("retries explicit resolver outages before delivery", () => {
+  const result = classifyRelayDelivery(
+    503,
+    {
+      stage: "social-resolver",
+      code: "resolver_temporarily_unavailable",
+    },
+    destination,
+    2,
+    "120",
+  );
+  assert.equal(result.status, "retry");
+  if (result.status === "retry") {
+    assert.equal(result.delaySeconds, 120);
+  }
+});
+
+test("does not retry resolver outages with partial or covered delivery", () => {
+  for (const extra of [
+    { partial: true },
+    { channels: { covered: [destination] } },
+  ]) {
+    assert.equal(
+      classifyRelayDelivery(
+        503,
+        {
+          stage: "social-resolver",
+          code: "resolver_temporarily_unavailable",
+          ...extra,
+        },
+        destination,
+        2,
+      ).status,
+      "uncertain",
+    );
+  }
+});
