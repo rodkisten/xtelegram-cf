@@ -117,3 +117,43 @@ test("invalid input is a terminal failure", () => {
     "failed",
   );
 });
+
+test("preserves structured failure codes without raw response text", () => {
+  const result = classifyRelayDelivery(
+    422,
+    {
+      stage: "social-resolver",
+      error: "private response content",
+      channels: {
+        notSent: [
+          { channelId: destination, reason: "cpu_heavy_disabled" },
+          { channelId: "-100123:43", reason: "other_destination" },
+        ],
+      },
+    },
+    destination,
+    1,
+  );
+
+  assert.equal(result.status, "failed");
+  if (result.status === "failed") {
+    assert.equal(
+      result.error,
+      "Relay delivery HTTP 422 · social-resolver, cpu_heavy_disabled",
+    );
+  }
+});
+
+test("rejects unstructured diagnostic values", () => {
+  const result = classifyRelayDelivery(
+    422,
+    { code: "Bearer secret", stage: "https://private.example" },
+    destination,
+    1,
+  );
+
+  assert.equal(result.status, "failed");
+  if (result.status === "failed") {
+    assert.equal(result.error, "Relay delivery HTTP 422");
+  }
+});
