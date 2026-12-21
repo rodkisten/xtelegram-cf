@@ -302,3 +302,49 @@ export async function listDueRelayJobs(
 
   return result.results.map((row) => row.job_id);
 }
+
+/** Explicit recovery only for jobs rejected before Telegram delivery. */
+export async function retryRejectedResolverJob(
+  db: D1Database,
+  id: string,
+  expectedError: string,
+  sourceUrl: string,
+): Promise<RelayQueueJob | null> {
+  const tweet = normalizeQueueTweet(sourceUrl);
+  const job = await getRelayJob(db, id);
+  if (
+    !job ||
+    job.status !== "failed" ||
+    job.sent_at !== null ||
+    job.last_error !== expectedError ||
+    !/^Relay delivery HTTP 422 · (?:resolver_failed, )?social-resolver$/.test(expectedError) ||
+    job.identity !== queueIdentity(tweet.id, job.destination)
+  ) {
+    return null;
+  }
+
+  const changes = await db.batch([
+    db.prepare(`
+      INSERT INTO relay_delivery_outbox (job_id, available_at)
+      SELECT id, unixepoch()
+      FROM relay_delivery_jobs
+      WHERE id = ?1 AND status = 'failed'
+        AND sent_at IS NULL AND last_error = ?2
+        AND lease_token IS NULL AND updated_at = ?3
+      ON CONFLICT(job_id) DO UPDATE SET available_at = excluded.available_at
+    `).bind(id, expectedError, job.updated_at),
+    db.prepare(`
+      UPDATE relay_delivery_jobs
+      SET status = 'queued', attempts = 0, next_at = unixepoch(),
+          source_url = ?4, last_error = NULL, result_json = NULL,
+          updated_at = unixepoch()
+      WHERE id = ?1 AND status = 'failed'
+        AND sent_at IS NULL AND last_error = ?2
+        AND lease_token IS NULL AND updated_at = ?3
+    `).bind(id, expectedError, job.updated_at, tweet.url),
+  ]);
+
+  return changes[1]?.meta.changes === 1
+    ? getRelayJob(db, id)
+    : null;
+}
